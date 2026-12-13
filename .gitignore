@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.pyc
+*.bak
+
+# Exécution locale (les données et checkpoints sont dans ~/paytanja-data, hors dépôt)
+logs/
+spark-warehouse/
+metastore_db/
+derby.log
+
+# Éditeurs / système
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+desktop.ini
+~$*
