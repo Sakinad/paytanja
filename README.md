@@ -2,7 +2,7 @@
 
 Mini-projet du module **Big Data & Clusters Distribués** (Pr. Hassan Zili), Master Sécurité IT & Big Data, FST Tanger, Université Abdelmalek Essaâdi, 2026–2027.
 
-Binôme : Sakina Daoudi, [Nom du binôme]
+Binôme : Sakina Daoudi
 
 PayTanja est une application de paiement fictive. Le projet détecte les paiements suspects au moment où ils se produisent, conserve un historique fiable pour l'audit et produit chaque nuit des indicateurs pour le service des risques. Toutes les données sont générées.
 
@@ -50,7 +50,7 @@ docs/Rapport_PayTanja.pdf     rapport
 
 ## Installation
 
-Prérequis : Windows avec WSL2 (Ubuntu), Docker Desktop avec intégration WSL, Python 3.12, Java 17. Machine testée : 8 Go de RAM (arrêter les autres conteneurs).
+Prérequis : Windows avec WSL2 (Ubuntu), Docker Desktop avec intégration WSL, Python 3.12, Java 17. Machine testée : 16 Go de RAM (arrêter les autres conteneurs).
 
 ```bash
 # 1. Environnement du projet
