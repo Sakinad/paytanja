@@ -131,6 +131,3 @@ tail -n 10 logs/relances.log
 - **Topic `alertes` en at-least-once** : des doublons sont possibles après une relance ; ils sont éliminés dans `charger_alertes.py` et `evaluation.py`.
 - **Mémoire** : sur 8 Go, un conteneur de trop a provoqué l'arrêt de Cassandra (code 137).
 
-## Usage de l'IA
-
-Voir la section 12 du rapport.
