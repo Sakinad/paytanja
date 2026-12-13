@@ -1,0 +1,6 @@
+=== controle_qualite pour le 2026-12-12 ===
+[OK ] silver_non_vide              108890 lignes
+[OK ] sans_doublon_tx_id           108890 lignes / 108890 tx_id distincts
+[OK ] cles_non_nulles              0 lignes avec carte_id ou ville nulle
+[OK ] montants_positifs            0 montants <= 0
+[OK ] taux_rejet_inferieur_1pct    108890 tx Bronze, 108890 Silver, rejet 0.00%
