@@ -2,7 +2,7 @@
 
 Mini-projet du module **Big Data & Clusters Distribués** (Pr. Hassan Zili), Master Sécurité IT & Big Data, FST Tanger, Université Abdelmalek Essaâdi, 2026–2027.
 
-Binôme : Sakina Daoudi
+Réalisé par : Sakina Daoudi
 
 PayTanja est une application de paiement fictive. Le projet détecte les paiements suspects au moment où ils se produisent, conserve un historique fiable pour l'audit et produit chaque nuit des indicateurs pour le service des risques. Toutes les données sont générées.
 
