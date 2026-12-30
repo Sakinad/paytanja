@@ -78,6 +78,42 @@ requete_bronze = (tx.writeStream
     .trigger(processingTime="5 seconds")
     .start())
 
+# Bronze alertes : historique durable des alertes, indépendant de la rétention Kafka (7 jours).
+# Le topic est en at-least-once (et la règle rafale en mode update republie des alertes) :
+# le MERGE sur (tx_id, regle) n'insère chaque alerte qu'une seule fois, même après un rejeu.
+SCHEMA_ALERTE = """tx_id STRING, carte_id STRING, ville STRING, regle STRING, score DOUBLE,
+                   event_time TIMESTAMP, detecte_a TIMESTAMP"""
+spark.sql("""CREATE TABLE IF NOT EXISTS lake.bronze.alertes (
+    tx_id STRING, carte_id STRING, ville STRING, regle STRING, score DOUBLE,
+    event_time TIMESTAMP, detecte_a TIMESTAMP
+) USING iceberg PARTITIONED BY (days(detecte_a))""")
+
+alertes_brutes = (spark.readStream.format("kafka")
+    .option("kafka.bootstrap.servers", BOOTSTRAP)
+    .option("subscribe", "alertes")
+    .option("startingOffsets", "earliest")       # 1er démarrage : reprend ce que Kafka garde encore
+    .option("maxOffsetsPerTrigger", 5000)
+    .option("failOnDataLoss", "false")
+    .load()
+    .select(from_json(col("value").cast("string"), SCHEMA_ALERTE).alias("a"))
+    .select("a.*")
+    .filter(col("tx_id").isNotNull() & col("regle").isNotNull()))
+
+def upsert_bronze_alertes(batch_df, batch_id):
+    batch_df.dropDuplicates(["tx_id", "regle"]).createOrReplaceTempView("nouvelles_alertes")
+    batch_df.sparkSession.sql("""
+        MERGE INTO lake.bronze.alertes t
+        USING nouvelles_alertes s
+        ON t.tx_id = s.tx_id AND t.regle = s.regle
+        WHEN NOT MATCHED THEN INSERT *""")
+    print(f"[bronze_alertes {batch_id}] micro-batch fusionné", flush=True)
+
+requete_bronze_alertes = (alertes_brutes.writeStream
+    .foreachBatch(upsert_bronze_alertes)
+    .option("checkpointLocation", f"{CHECKPOINTS}/bronze_alertes")
+    .trigger(processingTime="5 seconds")
+    .start())
+
 import os, sys
 try:
     spark.streams.awaitAnyTermination()
