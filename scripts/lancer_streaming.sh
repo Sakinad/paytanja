@@ -3,6 +3,7 @@
 cd "$(dirname "$0")/.." || exit 1
 source "$HOME/venv-paytanja/bin/activate"
 export PYTHONPATH=.
+export PAYTANJA_DRIVER_MEMORY=1g
 JOB="$1"
 mkdir -p logs
 while true; do

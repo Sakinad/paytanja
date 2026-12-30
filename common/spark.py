@@ -1,3 +1,4 @@
+import os
 from pyspark.sql import SparkSession
 from config import WAREHOUSE
 
@@ -12,6 +13,6 @@ def session(nom):
         .config("spark.sql.catalog.lake.type", "hadoop")
         .config("spark.sql.catalog.lake.warehouse", WAREHOUSE)
         .config("spark.sql.defaultCatalog", "lake")
-        .config("spark.driver.memory", "2g")
+        .config("spark.driver.memory", os.environ.get("PAYTANJA_DRIVER_MEMORY", "2g"))
         .config("spark.sql.shuffle.partitions", "6")
         .getOrCreate())

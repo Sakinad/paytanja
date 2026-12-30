@@ -23,6 +23,8 @@ brut = (spark.readStream.format("kafka")
         .option("kafka.bootstrap.servers", BOOTSTRAP)
         .option("subscribe", "transactions")
         .option("startingOffsets", "latest")
+        .option("maxOffsetsPerTrigger", 2000)
+        .option("failOnDataLoss", "false")
         .load())
 
 tx = (brut.select(from_json(col("value").cast("string"), SCHEMA).alias("d"))
