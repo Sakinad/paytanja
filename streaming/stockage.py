@@ -4,10 +4,10 @@ from cassandra.concurrent import execute_concurrent_with_args
 from common.spark import session
 from config import BOOTSTRAP, CHECKPOINTS, CASSANDRA_HOTE
 
-# fraude_injectee est conservé ici pour l'évaluation (Bronze), jamais pour les règles
+# fraude_injectee et scenario sont conservés pour l'évaluation (Bronze), jamais pour les règles
 SCHEMA = """tx_id STRING, carte_id STRING, montant DOUBLE, ville STRING,
             lat DOUBLE, lon DOUBLE, commercant_id STRING, event_time STRING,
-            fraude_injectee BOOLEAN"""
+            fraude_injectee BOOLEAN, scenario STRING"""
 
 spark = session("paytanja_stockage")
 spark.sparkContext.setLogLevel("WARN")
@@ -16,8 +16,11 @@ spark.sql("CREATE NAMESPACE IF NOT EXISTS lake.bronze")
 spark.sql("""CREATE TABLE IF NOT EXISTS lake.bronze.transactions (
     tx_id STRING, carte_id STRING, montant DOUBLE, ville STRING,
     lat DOUBLE, lon DOUBLE, commercant_id STRING,
-    event_time TIMESTAMP, fraude_injectee BOOLEAN
+    event_time TIMESTAMP, fraude_injectee BOOLEAN, scenario STRING
 ) USING iceberg PARTITIONED BY (days(event_time))""")
+# Table créée avant l'ajout du champ scenario : on ajoute la colonne
+if "scenario" not in spark.table("lake.bronze.transactions").columns:
+    spark.sql("ALTER TABLE lake.bronze.transactions ADD COLUMN scenario STRING")
 
 brut = (spark.readStream.format("kafka")
         .option("kafka.bootstrap.servers", BOOTSTRAP)
