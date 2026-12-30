@@ -13,11 +13,15 @@ VILLES = {  # coordonnées approximatives
     "Fes": (34.0181, -5.0078), "Agadir": (30.4278, -9.5981),
 }
 COMMERCANTS = [f"com_{i:03d}" for i in range(100)]
+# Bonus « commerçant à risque » : commerçants fictifs qui ne reçoivent que des fraudes.
+# La liste de surveillance (data/commercants_surveillance.csv) contient aussi deux commerçants
+# ordinaires (com_013, com_042) : leurs paiements légitimes produiront des faux positifs.
+COMMERCANTS_FRAUDULEUX = ["com_900", "com_901", "com_902"]
 
 def maintenant():
     return datetime.now(timezone.utc)
 
-def tx(carte, ville, montant, t, fraude=False):
+def tx(carte, ville, montant, t, fraude=False, commercant=None):
     lat, lon = VILLES[ville]
     return {
         "tx_id": str(uuid.uuid4()),
@@ -26,7 +30,7 @@ def tx(carte, ville, montant, t, fraude=False):
         "ville": ville,
         "lat": lat,
         "lon": lon,
-        "commercant_id": random.choice(COMMERCANTS),
+        "commercant_id": commercant or random.choice(COMMERCANTS),
         "event_time": t.isoformat(),
         "fraude_injectee": fraude,
     }
@@ -47,12 +51,17 @@ def fraude_rafale():
     return [tx(carte, "Rabat", random.uniform(20, 100),
                t0 + timedelta(seconds=i), fraude=True) for i in range(7)]
 
+def fraude_commercant():  # bonus : paiement chez un commerçant frauduleux
+    carte = random.choice(CARTES)
+    return [tx(carte, random.choice(list(VILLES)), MONTANT_HABITUEL[carte], maintenant(),
+               fraude=True, commercant=random.choice(COMMERCANTS_FRAUDULEUX))]
+
 def fraude_voyage():  # bonus
     carte, t0 = random.choice(CARTES), maintenant()
     return [tx(carte, "Agadir", 50, t0, fraude=True),
             tx(carte, "Tanger", 60, t0 + timedelta(minutes=10), fraude=True)]
 
-FRAUDES = [fraude_montant, fraude_rafale]   # ajoutez fraude_voyage pour le bonus
+FRAUDES = [fraude_montant, fraude_rafale, fraude_commercant]   # fraude_voyage : non traité
 
 producteur = Producer({
     "bootstrap.servers": BOOTSTRAP,
