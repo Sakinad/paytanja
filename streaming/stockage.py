@@ -56,11 +56,12 @@ def ecrire_cassandra(batch_df, batch_id):
              for r in lignes])
     print(f"[batch {batch_id}] {len(lignes)} lignes écrites dans Cassandra", flush=True)
 
-requete_cassandra = (tx.writeStream
-    .foreachBatch(ecrire_cassandra)
-    .option("checkpointLocation", f"{CHECKPOINTS}/cassandra")
-    .trigger(processingTime="5 seconds")
-    .start())
+def demarrer_cassandra():
+    return (tx.writeStream
+        .foreachBatch(ecrire_cassandra)
+        .option("checkpointLocation", f"{CHECKPOINTS}/cassandra")
+        .trigger(processingTime="5 seconds")
+        .start())
 
 # Bronze : historique sans doublon
 def upsert_bronze(batch_df, batch_id):
@@ -72,11 +73,12 @@ def upsert_bronze(batch_df, batch_id):
         WHEN NOT MATCHED THEN INSERT *""")
     print(f"[bronze {batch_id}] micro-batch fusionné", flush=True)
 
-requete_bronze = (tx.writeStream
-    .foreachBatch(upsert_bronze)
-    .option("checkpointLocation", f"{CHECKPOINTS}/bronze")
-    .trigger(processingTime="5 seconds")
-    .start())
+def demarrer_bronze():
+    return (tx.writeStream
+        .foreachBatch(upsert_bronze)
+        .option("checkpointLocation", f"{CHECKPOINTS}/bronze")
+        .trigger(processingTime="5 seconds")
+        .start())
 
 # Bronze alertes : historique durable des alertes, indépendant de la rétention Kafka (7 jours).
 # Le topic est en at-least-once (et la règle rafale en mode update republie des alertes) :
@@ -108,21 +110,48 @@ def upsert_bronze_alertes(batch_df, batch_id):
         WHEN NOT MATCHED THEN INSERT *""")
     print(f"[bronze_alertes {batch_id}] micro-batch fusionné", flush=True)
 
-requete_bronze_alertes = (alertes_brutes.writeStream
-    .foreachBatch(upsert_bronze_alertes)
-    .option("checkpointLocation", f"{CHECKPOINTS}/bronze_alertes")
-    .trigger(processingTime="5 seconds")
-    .start())
+def demarrer_bronze_alertes():
+    return (alertes_brutes.writeStream
+        .foreachBatch(upsert_bronze_alertes)
+        .option("checkpointLocation", f"{CHECKPOINTS}/bronze_alertes")
+        .trigger(processingTime="5 seconds")
+        .start())
 
-import os, sys
+# Le connecteur Kafka de Spark 4.1.0 fait tomber les requêtes (NullPointerException dans
+# KafkaMicroBatchStream$.metrics). Relancer tout le processus coûte ~40 s et, avec trois
+# requêtes, il tombait presque en continu. On relance donc la requête tombée DANS la même
+# session (1 à 2 s) ; le checkpoint garantit la reprise sans perte ni doublon.
+import os
+import sys
+import time
+
+REQUETES = {"cassandra": demarrer_cassandra, "bronze": demarrer_bronze,
+            "bronze_alertes": demarrer_bronze_alertes}
+actives = {nom: demarrer() for nom, demarrer in REQUETES.items()}
+
 try:
-    spark.streams.awaitAnyTermination()
+    while True:
+        time.sleep(1)
+        for nom, q in list(actives.items()):
+            if q.isActive:
+                continue
+            print(f"[stockage] {nom} tombee : {str(q.exception())[:200]} -> relance",
+                  file=sys.stderr, flush=True)
+            try:
+                actives[nom] = REQUETES[nom]()
+            except Exception as e:   # par ex. Kafka indisponible : on réessaie à la boucle suivante
+                print(f"[stockage] relance de {nom} impossible : {str(e)[:200]}",
+                      file=sys.stderr, flush=True)
 except Exception as e:
-    print(f"[stockage] requête tombée : {str(e)[:300]}", file=sys.stderr, flush=True)
+    print(f"[stockage] arret : {str(e)[:300]}", file=sys.stderr, flush=True)
 finally:
     for q in spark.streams.active:
-        try: q.stop()
-        except Exception: pass
-    try: cluster_cql.shutdown()       # libère les threads Cassandra
-    except Exception: pass
-os._exit(1)   # sortie forcée, même si un thread traîne → la boucle relance
+        try:
+            q.stop()
+        except Exception:
+            pass
+    try:
+        cluster_cql.shutdown()       # libère les threads Cassandra
+    except Exception:
+        pass
+os._exit(1)   # erreur fatale : scripts/lancer_streaming.sh relance le processus
