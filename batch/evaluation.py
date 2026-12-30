@@ -1,7 +1,7 @@
 """Précision / rappel par règle pour un jour.
 
 C'est le SEUL fichier du projet qui lit fraude_injectee (vérité terrain),
-directement dans Bronze. Les règles ne la voient jamais.
+dans Silver (requête Spark sur Silver, comme demandé).
 
   précision = VP / (VP + FP)  : parmi les alertes, part de vraies fraudes
   rappel    = VP / (VP + FN)  : parmi les fraudes, part détectée
@@ -18,8 +18,8 @@ from common.batch import demarrer
 spark, jour = demarrer("evaluation")
 d = lit(jour)
 
-verite = (spark.table("lake.bronze.transactions")
-    .filter(to_date("event_time") == d)
+verite = (spark.table("lake.silver.transactions")
+    .filter(col("jour") == d)
     .dropDuplicates(["tx_id"])
     .select("tx_id", coalesce(col("fraude_injectee"), lit(False)).alias("fraude")))
 verite.cache()
@@ -28,7 +28,7 @@ alertes = (spark.table("lake.silver.alertes")
     .filter(col("jour") == d).select("tx_id", "regle").distinct())
 
 lignes = []
-for regle in ["montant_anormal", "rafale", "toutes"]:
+for regle in ["montant_anormal", "rafale", "commercant_risque", "toutes"]:
     choisies = alertes if regle == "toutes" else alertes.filter(col("regle") == regle)
     alertees = choisies.select("tx_id").distinct().withColumn("alerte", lit(True))
     j = (verite.join(alertees, "tx_id", "left")

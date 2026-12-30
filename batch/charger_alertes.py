@@ -6,7 +6,14 @@ dont la transaction appartient au jour traité sont gardées.
 
 Le sink Kafka de Spark est at-least-once : un redémarrage peut republier une
 alerte. dropDuplicates(tx_id, regle) les élimine ici.
+
+Garde-fou : Kafka ne conserve les messages que 7 jours. Rejouer un jour plus ancien
+trouverait un topic vide et écraserait des alertes valides par une partition vide.
+Si aucune alerte n'est trouvée alors que le jour a des transactions, le job s'arrête
+en erreur SANS écrire : silver.alertes reste la source durable des alertes.
 """
+import sys
+
 from pyspark.sql.functions import col, from_json, lit
 
 from common.batch import demarrer
@@ -42,6 +49,11 @@ alertes_jour = (alertes.join(tx_jour, "tx_id")
             "montant", "event_time", "jour"))
 
 alertes_jour.cache()
+if alertes_jour.count() == 0 and tx_jour.count() > 0:
+    print(f"Aucune alerte du {jour} dans le topic (rétention Kafka dépassée ?) : "
+          "silver.alertes n'est PAS écrasée.", file=sys.stderr, flush=True)
+    spark.stop()
+    sys.exit(1)
 alertes_jour.writeTo("lake.silver.alertes").overwrite(col("jour") == d)
 
 for r in alertes_jour.groupBy("regle").count().collect():

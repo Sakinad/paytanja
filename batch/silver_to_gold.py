@@ -1,5 +1,5 @@
 """Silver -> Gold pour un jour :
-  - gold.kpis_ville_jour    : volume, montants et taux d'alerte par ville
+  - gold.kpis_ville_jour    : par ville : volume, montants, alertes par règle, taux d'alerte
   - gold.alertes_regle_jour : nombre d'alertes par règle
   - gold.moyenne_carte      : moyenne par carte recalculée (MERGE)
 
@@ -8,7 +8,8 @@ déjà signalées 'montant_anormal' (sinon une fraude x15 gonfle la moyenne et
 masque la fraude suivante). Elle sert à la détection des jours SUIVANTS :
 la moyenne utilisée le jour J ne contient jamais de données du jour J.
 """
-from pyspark.sql.functions import avg, coalesce, col, count, countDistinct, date_sub, lit
+from pyspark.sql.functions import avg, col, count, countDistinct, date_sub, greatest, lit, when
+from pyspark.sql.functions import max as fmax
 from pyspark.sql.functions import round as fround
 from pyspark.sql.functions import sum as fsum
 
@@ -20,9 +21,15 @@ spark, jour = demarrer("silver_to_gold")
 d = lit(jour)
 
 spark.sql("CREATE NAMESPACE IF NOT EXISTS lake.gold")
+# Table dérivée et recalculable : recréée si elle a encore l'ancien schéma
+if spark.catalog.tableExists("lake.gold.kpis_ville_jour") and \
+        "nb_alertes_commercant" not in spark.table("lake.gold.kpis_ville_jour").columns:
+    spark.sql("DROP TABLE lake.gold.kpis_ville_jour")
 spark.sql("""CREATE TABLE IF NOT EXISTS lake.gold.kpis_ville_jour (
     jour DATE, ville STRING, nb_transactions BIGINT, montant_total DOUBLE,
-    montant_moyen DOUBLE, nb_tx_alertees BIGINT, taux_alerte DOUBLE
+    montant_moyen DOUBLE, nb_alertes_montant BIGINT, nb_alertes_rafale BIGINT,
+    nb_alertes_commercant BIGINT,
+    nb_tx_alertees BIGINT, taux_alerte DOUBLE
 ) USING iceberg PARTITIONED BY (jour)""")
 spark.sql("""CREATE TABLE IF NOT EXISTS lake.gold.alertes_regle_jour (
     jour DATE, regle STRING, nb_alertes BIGINT, nb_cartes BIGINT
@@ -31,14 +38,20 @@ spark.sql("""CREATE TABLE IF NOT EXISTS lake.gold.alertes_regle_jour (
 tx = spark.table("lake.silver.transactions").filter(col("jour") == d)
 al = spark.table("lake.silver.alertes").filter(col("jour") == d)
 
-# 1. KPIs par ville (une transaction avec 2 alertes ne compte qu'une fois)
-tx_alertees = al.select("tx_id").distinct().withColumn("alertee", lit(1))
-kpis = (tx.join(tx_alertees, "tx_id", "left")
+# 1. KPIs par ville : volume, montants et nombre d'alertes PAR RÈGLE
+par_tx = (al.groupBy("tx_id").agg(
+    fmax(when(col("regle") == "montant_anormal", 1).otherwise(0)).alias("a_montant"),
+    fmax(when(col("regle") == "rafale", 1).otherwise(0)).alias("a_rafale"),
+    fmax(when(col("regle") == "commercant_risque", 1).otherwise(0)).alias("a_commercant")))
+kpis = (tx.join(par_tx, "tx_id", "left").fillna(0, subset=["a_montant", "a_rafale", "a_commercant"])
     .groupBy("jour", "ville")
     .agg(count("*").alias("nb_transactions"),
          fround(fsum("montant"), 2).alias("montant_total"),
          fround(avg("montant"), 2).alias("montant_moyen"),
-         fsum(coalesce(col("alertee"), lit(0))).cast("bigint").alias("nb_tx_alertees"))
+         fsum("a_montant").cast("bigint").alias("nb_alertes_montant"),
+         fsum("a_rafale").cast("bigint").alias("nb_alertes_rafale"),
+         fsum("a_commercant").cast("bigint").alias("nb_alertes_commercant"),
+         fsum(greatest("a_montant", "a_rafale", "a_commercant")).cast("bigint").alias("nb_tx_alertees"))
     .withColumn("taux_alerte", fround(col("nb_tx_alertees") / col("nb_transactions"), 4)))
 kpis.writeTo("lake.gold.kpis_ville_jour").overwrite(col("jour") == d)
 

@@ -14,8 +14,11 @@ spark.sql("CREATE NAMESPACE IF NOT EXISTS lake.silver")
 spark.sql("""CREATE TABLE IF NOT EXISTS lake.silver.transactions (
     tx_id STRING, carte_id STRING, montant DOUBLE, ville STRING,
     lat DOUBLE, lon DOUBLE, commercant_id STRING,
-    event_time TIMESTAMP, jour DATE
+    event_time TIMESTAMP, jour DATE, fraude_injectee BOOLEAN
 ) USING iceberg PARTITIONED BY (jour)""")
+# Ancienne version de la table sans fraude_injectee : on ajoute la colonne
+if "fraude_injectee" not in spark.table("lake.silver.transactions").columns:
+    spark.sql("ALTER TABLE lake.silver.transactions ADD COLUMN fraude_injectee BOOLEAN")
 
 bronze_jour = (spark.table("lake.bronze.transactions")
                .withColumn("jour", to_date("event_time"))
@@ -27,9 +30,9 @@ silver = (bronze_jour
             & (col("montant") > 0)
             & col("lat").between(-90, 90) & col("lon").between(-180, 180))
     .dropDuplicates(["tx_id"])
-    # fraude_injectee volontairement exclue de Silver : seule l'évaluation la lit (dans Bronze)
+    # fraude_injectee gardée pour l'évaluation (sur Silver) ; les règles lisent Kafka, jamais Silver
     .select("tx_id", "carte_id", "montant", "ville", "lat", "lon",
-            "commercant_id", "event_time", "jour"))
+            "commercant_id", "event_time", "jour", "fraude_injectee"))
 
 silver.cache()
 n_bronze, n_silver = bronze_jour.count(), silver.count()
