@@ -6,19 +6,27 @@ la veille ; on peut forcer une date avec le paramètre 'date' :
 
 Idempotence : chaque job remplace la partition du jour (overwrite) ou fait un
 MERGE ; deux exécutions pour la même date donnent le même état final.
+
+Chemins : aucun chemin n'est codé en dur. Le dossier du projet est déduit de
+l'emplacement de ce fichier (airflow/dags/ -> racine du projet) ; on peut le
+forcer avec la variable d'environnement PAYTANJA_HOME, et l'environnement Python
+avec PAYTANJA_VENV (par défaut ~/venv-paytanja).
 """
+import os
+import shlex
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from airflow.providers.standard.operators.bash import BashOperator
 from airflow.sdk import DAG, Param
 
-PROJET = "/mnt/c/Master/S3/DBA/paytanja"
-VENV = "$HOME/venv-paytanja/bin/activate"
+PROJET = os.environ.get("PAYTANJA_HOME", str(Path(__file__).resolve().parents[2]))
+VENV = os.environ.get("PAYTANJA_VENV", os.path.expanduser("~/venv-paytanja"))
 JOUR = "{{ params.date or macros.ds_add(ds, -1) }}"
 
 
 def commande(script):
-    return (f"cd {PROJET} && source {VENV} && "
+    return (f"cd {shlex.quote(PROJET)} && source {shlex.quote(VENV + '/bin/activate')} && "
             f"PYTHONPATH=. python batch/{script}.py --date {JOUR}")
 
 
