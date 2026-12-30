@@ -16,3 +16,5 @@ derby.log
 Thumbs.db
 desktop.ini
 ~$*
+*.docx
+*.bak*

@@ -2,9 +2,10 @@ PYTHON  = PYTHONPATH=. $(HOME)/venv-paytanja/bin/python
 KAFKA   = docker exec kafka-1 /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:19092
 DATE   ?= $(shell date -d yesterday +%F)
 
-.PHONY: help up topics schema init streaming stop-streaming batch verif down
+.PHONY: help install up topics schema init streaming stop-streaming batch verif latence dashboard down
 
 help:
+	@echo "make install         installation complète en une commande"
 	@echo "make up              démarre Kafka (3 brokers) et Cassandra"
 	@echo "make topics          crée les topics transactions (6 part.) et alertes (3 part.)"
 	@echo "make schema          crée le keyspace et la table Cassandra"
@@ -12,6 +13,7 @@ help:
 	@echo "make streaming       lance stockage.py et alertes.py avec relance automatique"
 	@echo "make stop-streaming  arrête les jobs streaming"
 	@echo "make batch DATE=AAAA-MM-JJ  exécute les 5 jobs batch pour un jour"
+	@echo "make dashboard      tableau de bord temps réel (http://localhost:8501)"
 	@echo "make verif           compte Bronze (lignes = distinctes)"
 	@echo "make down            arrête les conteneurs"
 
@@ -53,3 +55,19 @@ verif:
 
 down: stop-streaming
 	docker compose --profile kafka --profile cassandra down
+
+install:
+	python3 -m venv $(HOME)/venv-paytanja
+	$(HOME)/venv-paytanja/bin/pip install "pyspark>=4.1,<4.2" confluent-kafka cassandra-driver pyarrow pandas streamlit
+	mkdir -p $(HOME)/paytanja-data/warehouse $(HOME)/paytanja-data/checkpoints logs
+	chmod +x scripts/lancer_streaming.sh
+	$(MAKE) up
+	@echo "Attente de Cassandra..."; until docker inspect -f '{{.State.Health.Status}}' cassandra-1 2>/dev/null | grep -q healthy; do sleep 5; done
+	$(MAKE) topics schema init
+	@echo "Installation terminée. Lancer : make streaming"
+
+latence:
+	$(PYTHON) batch/mesure_latence.py $(if $(MIN),--minutes $(MIN))
+
+dashboard:
+	PYTHONPATH=. $(HOME)/venv-paytanja/bin/streamlit run dashboard/app.py --server.headless true
