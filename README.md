@@ -49,7 +49,6 @@ config.py                     paramètres (Kafka, Cassandra, chemins, cartes)
 data/commercants_surveillance.csv   liste de surveillance (bonus)
 dashboard/app.py              tableau de bord Streamlit (bonus)
 docs/preuves/                 sorties réelles des jobs batch
-docs/Rapport_PayTanja.pdf     rapport
 docs/architecture.png         schéma d'architecture
 ```
 

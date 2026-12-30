@@ -1,0 +1,47 @@
+PYTHONPATH=. /home/daoudi_sakina/venv-paytanja/bin/python batch/bronze_to_silver.py --date 2026-12-30
+=== bronze_to_silver pour le 2026-12-30 ===
+Bronze : 101484 lignes -> Silver : 101484 lignes (0 rejetées ou doublons)
+PYTHONPATH=. /home/daoudi_sakina/venv-paytanja/bin/python batch/controle_qualite.py --date 2026-12-30
+=== controle_qualite pour le 2026-12-30 ===
+[OK ] silver_non_vide              101484 lignes
+[OK ] sans_doublon_tx_id           101484 lignes / 101484 tx_id distincts
+[OK ] cles_non_nulles              0 lignes avec carte_id ou ville nulle
+[OK ] montants_positifs            0 montants <= 0
+[OK ] taux_rejet_inferieur_1pct    101484 tx Bronze, 101484 Silver, rejet 0.00%
+PYTHONPATH=. /home/daoudi_sakina/venv-paytanja/bin/python batch/charger_alertes.py  --date 2026-12-30
+=== charger_alertes pour le 2026-12-30 ===
+commercant_risque 2812 alertes
+montant_anormal  682 alertes
+rafale           15696 alertes
+PYTHONPATH=. /home/daoudi_sakina/venv-paytanja/bin/python batch/silver_to_gold.py   --date 2026-12-30
+=== silver_to_gold pour le 2026-12-30 ===
++----------+----------+---------------+-------------+-------------+------------------+-----------------+---------------------+--------------+-----------+
+|      jour|     ville|nb_transactions|montant_total|montant_moyen|nb_alertes_montant|nb_alertes_rafale|nb_alertes_commercant|nb_tx_alertees|taux_alerte|
++----------+----------+---------------+-------------+-------------+------------------+-----------------+---------------------+--------------+-----------+
+|2026-12-30|    Agadir|          16140|   2815336.88|       174.43|               108|             1960|                  444|          2448|     0.1517|
+|2026-12-30|Casablanca|          16207|   2853728.94|       176.08|               132|             1889|                  488|          2426|     0.1497|
+|2026-12-30|       Fes|          16007|   2836566.16|       177.21|               125|             1861|                  479|          2403|     0.1501|
+|2026-12-30| Marrakech|          15996|   2838495.85|       177.45|               115|             1926|                  420|          2395|     0.1497|
+|2026-12-30|     Rabat|          20971|   3122370.53|       148.89|               100|             6194|                  555|          6672|     0.3182|
+|2026-12-30|    Tanger|          16163|   2820361.99|       174.49|               102|             1866|                  426|          2333|     0.1443|
++----------+----------+---------------+-------------+-------------+------------------+-----------------+---------------------+--------------+-----------+
+
++----------+-----------------+----------+---------+
+|      jour|            regle|nb_alertes|nb_cartes|
++----------+-----------------+----------+---------+
+|2026-12-30|commercant_risque|      2812|      500|
+|2026-12-30|           rafale|     15696|      495|
+|2026-12-30|  montant_anormal|       682|      356|
++----------+-----------------+----------+---------+
+
+PYTHONPATH=. /home/daoudi_sakina/venv-paytanja/bin/python batch/evaluation.py       --date 2026-12-30
+=== evaluation pour le 2026-12-30 ===
++----------+-----------------+----+-----+----+---------+------+
+|jour      |regle            |vp  |fp   |fn  |precision|rappel|
++----------+-----------------+----+-----+----+---------+------+
+|2026-12-30|montant_anormal  |682 |0    |5285|1.0      |0.1143|
+|2026-12-30|rafale           |4421|11275|1546|0.2817   |0.7409|
+|2026-12-30|commercant_risque|830 |1982 |5137|0.2952   |0.1391|
+|2026-12-30|toutes           |5657|13020|310 |0.3029   |0.948 |
++----------+-----------------+----+-----+----+---------+------+
+
